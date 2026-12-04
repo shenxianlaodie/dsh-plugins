@@ -15,7 +15,7 @@
 
 第一次使用 DSH、不知道从哪里开始？看这里：
 
-- **[DSH 小白安装与使用教程](docs/dsh-getting-started.zh.md)**：从安装 Node、pnpm、启动 DSH，到配置模型、选择工作区、安装插件和两个公司插件的使用，一份文档全部讲清。
+- **[DSH 小白安装与使用教程](docs/dsh-getting-started.zh.md)**：从安装 Node、pnpm、启动 DSH，到配置模型、选择工作区、安装插件和两个公司插件的使用；**含 Linux 与 Windows（PowerShell）两套安装方式**。
 
 ## 快速开始
 

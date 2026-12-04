@@ -103,11 +103,18 @@ async function fbFetch(pathname, options = {}) {
 /** 从本机 Chrome/Chromium 系浏览器的 Local Storage 里找该系统 token（localStorage 明文存 JWT）。 */
 function chromeStorageDirs() {
   const home = os.homedir()
+  const localAppData = process.env.LOCALAPPDATA || ''
   const roots = [
     path.join(home, '.config', 'google-chrome'),
     path.join(home, '.config', 'chromium'),
     path.join(home, '.config', 'microsoft-edge'),
     path.join(home, '.config', 'BraveSoftware', 'Brave-Browser'),
+    path.join(home, 'Library', 'Application Support', 'Google', 'Chrome'),
+    path.join(home, 'Library', 'Application Support', 'Microsoft Edge'),
+    ...(localAppData ? [
+      path.join(localAppData, 'Google', 'Chrome', 'User Data'),
+      path.join(localAppData, 'Microsoft', 'Edge', 'User Data'),
+    ] : []),
   ]
   const dirs = []
   for (const root of roots) {
@@ -508,7 +515,13 @@ function createLoginHelper(store) {
     '/usr/bin/google-chrome-stable',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
-  ]
+    process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+    process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'Edge', 'Application', 'msedge.exe') : '',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  ].filter(Boolean)
   const pickChrome = () => chromeCandidates.find((candidate) => {
     try {
       return fs.statSync(candidate).isFile()

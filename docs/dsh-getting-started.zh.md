@@ -1,6 +1,6 @@
 # DeepSeek Harness（DSH）小白安装与使用教程
 
-> 面向第一次接触 DSH 的同学。以 **Ubuntu 22.04 / 24.04 + Node.js 24** 为例；Windows / macOS 思路相同，但本文里的两个公司插件目前只在 Linux 上验证过。
+> 面向第一次接触 DSH 的同学。以 **Ubuntu 22.04 / 24.04 + Node.js 24** 为例；**Windows 用户请直接看第 8 章**（命令是 PowerShell 语法，不能照抄 Linux 章节）。两个公司插件已按 Windows 的 Chrome 路径、配置目录和系统代理做适配。
 >
 > DSH 是 DeepSeek 开源的「agent harness」（智能体运行框架，MIT 协议，目前是 developer preview）。它在本机跑一个 Web 界面，你可以像聊天一样让 agent 读文件、改代码、执行命令、调用工具。
 
@@ -44,7 +44,7 @@ DSH 的界面是一个本地网页（默认 `http://127.0.0.1:3080`），只监�
 
 ### 2.1 你需要
 
-- 一台能上网的 Linux 电脑（推荐 Ubuntu 22.04+）；
+- 一台能上网的电脑：Linux（推荐 Ubuntu 22.04+）或 Windows 10/11；
 - 一个 DeepSeek 账号，并在 [platform.deepseek.com](https://platform.deepseek.com/) 创建一个 **API Key**（模型调用按量计费）；
 - 如果要使用公司插件：公司的钉钉账号，以及能访问对应内部系统的网络；
 - 本机安装了 Chrome / Chromium（公司插件的登录窗口需要）。
@@ -353,7 +353,7 @@ git pull
 | 安装成功但侧边栏没有 | 刷新 DSH 页面；或在插件页确认开关已启用 |
 | 更新代码后没变化 | 插件页禁用→启用；仍无效则重启 DSH |
 | 工作台白屏 | 检查插件状态、代理端口；点工作台「⟳」刷新 iframe；看 DSH 终端报错 |
-| 登录窗口打不开 | 本机没有 Chrome/Chromium；或当前系统不受支持（两个公司插件目前只验证了 Linux） |
+| 登录窗口打不开 | 本机没有 Chrome/Chromium；先按第 5 章装好浏览器。仍失败时可用「同步 Chrome 登录态」或手动粘贴令牌（见第 8 章） |
 | 工作台提示域名解析失败 | 公司网络/代理问题：让浏览器走公司代理，或按插件 README 配置 `AD_TOOLS_SITE_IP` / `site.json` |
 | 插件里提示未登录 | 点「登录」重新走钉钉；或「同步 Chrome 登录态」；或手动粘贴令牌 |
 
@@ -383,6 +383,206 @@ git pull
 | 启动 | `npx @deepseek-ai/dsh@latest web` |
 | 查看帮助 | `dsh --help` / `dsh web --help` |
 | 安装本地插件 | `plugin_manager action=install_bundle target=<插件目录>` |
+
+---
+
+---
+
+## 8. Windows 安装与使用（补充）
+
+> Windows 上 DSH 是**原生支持**的，但执行命令用的是 **PowerShell**（工具名 `pwsh`），不是 Linux 的 Bash。下面命令都在 **PowerShell** 里执行，不要照抄前面章节的 Linux 命令。
+>
+> 如果你用 WSL：DSH 可以装在 WSL 里按 Linux 章节用，但公司插件的登录助手需要调用 Windows 的 Chrome，WSL 里一般找不到；**要用两个公司插件，建议直接用原生 Windows 版 DSH**。
+
+### 8.0 Linux 和 Windows 的差异
+
+| 项目 | Linux | Windows |
+| --- | --- | --- |
+| 终端 | Bash | PowerShell（或 Windows Terminal 的 PowerShell） |
+| 路径 | `/home/你/project` | `C:\Users\你\project` |
+| 用户目录变量 | `$HOME` | `$env:USERPROFILE` |
+| 环境变量 | `export NAME=value` | `$env:NAME = "value"` |
+| 命令连接 | `cmd1 && cmd2` | `cmd1; cmd2` |
+| SSH 端口转发 | `ssh -L ...` | 同样在 PowerShell 里执行 `ssh -L ...` |
+| DSH 数据目录 | `~/.dsh` | `%USERPROFILE%\.dsh` |
+
+### 8.1 安装 Node.js（≥ 24.9）
+
+**方式 A：winget（Windows 10/11 自带）**
+
+```powershell
+winget install OpenJS.NodeJS.LTS --accept-source-agreements
+```
+
+**方式 B：官网安装包**：打开 <https://nodejs.org/>，下载 Windows Installer（.msi）安装，一路下一步。
+
+安装完成后**新开一个 PowerShell 窗口**（让 PATH 生效），检查：
+
+```powershell
+node -v
+npm -v
+```
+
+`node -v` 必须 ≥ v24.9（推荐 Node 24 LTS 或更新版本）。
+
+> **常见坑：`npm` 报“无法加载文件 npm.ps1，因为在此系统上禁止运行脚本”**
+> 这是 PowerShell 执行策略拦截，不是 Node 坏了。执行一次：
+>
+> ```powershell
+> Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+> ```
+>
+> 然后重开终端。也可以临时用 `npm.cmd` / `npx.cmd` 代替 `npm` / `npx`。
+
+### 8.2 安装 pnpm、Git、Chrome
+
+```powershell
+# pnpm（安装插件必需）
+npm install -g pnpm
+pnpm -v
+
+# Git（克隆插件仓库）
+winget install Git.Git
+
+# Chrome（公司插件登录用）
+winget install Google.Chrome
+```
+
+装完**重开一个 PowerShell 窗口**，确认：
+
+```powershell
+pnpm -v
+git --version
+```
+
+### 8.3 启动 DSH
+
+```powershell
+# 建一个项目目录（也可以换成你已有的项目）
+cd $env:USERPROFILE
+mkdir my-project -Force
+cd my-project
+
+# 启动（首次会提示是否下载，输入 y 回车）
+npx @deepseek-ai/dsh@latest web
+```
+
+- 浏览器会自动打开；没打开就复制终端里打印的 `http://127.0.0.1:3080/?token=...`；
+- 第一次启动 Windows 防火墙可能弹窗，选择**允许专用网络**即可（DSH 只监听本机）；
+- 端口冲突时：`npx @deepseek-ai/dsh@latest web --port 8081`；
+- 停止：在 PowerShell 窗口按 `Ctrl + C`。
+
+数据目录：`%USERPROFILE%\.dsh`（会话、profile、插件状态都在这里）。
+
+### 8.4 第一次配置
+
+1. 左下角 **设置 → 模型**，填入 DeepSeek API Key；
+2. **选择工作区 → 添加目录**，选 `C:\Users\你\my-project`；
+3. 新建会话，发一句：
+
+```
+用 PowerShell 看一下这个目录里有什么，列出主要文件
+```
+
+> Windows 上 agent 用的是 PowerShell。如果它给出 Bash 写法，提醒它「请用 PowerShell 语法」。
+
+权限审批、会话、`@文件`、`/命令` 等用法与 Linux 相同（见第 4 章）。
+
+### 8.5 安装 GitHub 上的插件（Windows）
+
+```powershell
+cd $env:USERPROFILE
+git clone https://github.com/shenxianlaodie/dsh-plugins.git
+```
+
+然后回到 DSH 对话框，让 agent 安装（路径改成你自己的）：
+
+```
+请用 plugin_manager 安装本地插件：
+action=install_bundle
+target=C:\Users\你\dsh-plugins\packages\ad-tools-workbench
+```
+
+安装成功返回 `application: "applied"` 后，**刷新 DSH 页面**，左侧出现「广告智投工作台」。
+
+> - 路径里有空格/中文一般没问题；如果安装报错，把完整报错发给 agent。
+> - 报 `spawn pnpm ENOENT`：说明 DSH 进程找不到 pnpm。确认新开的 PowerShell 里 `pnpm -v` 正常，然后**用这个终端重新启动 DSH**。
+> - 安装插件需要审批：点允许；或者当前权限模式是 `never` 时先切换权限模式。
+
+### 8.6 Windows 上的网络与登录
+
+**代理**
+
+广告智投插件会依次尝试：环境变量 → Windows 系统代理（注册表 Internet Settings）→ 直连 / 站点 IP。大多数用 Hiddify/v2ray 开系统代理的情况可以自动识别。
+
+如果自动识别失败（比如公司用的是 PAC 脚本），启动 DSH 前在 PowerShell 里显式指定：
+
+```powershell
+# 指定 HTTP 代理（按你的代理端口修改）
+$env:HTTPS_PROXY = "http://127.0.0.1:12334"
+# 或
+$env:AD_TOOLS_UPSTREAM_PROXY = "http://127.0.0.1:12334"
+
+# 指定站点 IP（DNS 解析不了时）
+$env:AD_TOOLS_SITE_IP = "x.x.x.x"
+```
+
+想永久生效（新终端生效）：
+
+```powershell
+setx HTTPS_PROXY "http://127.0.0.1:12334"
+setx AD_TOOLS_SITE_IP "x.x.x.x"
+```
+
+也可以把 IP 写进：`%USERPROFILE%\.dsh\state\ad-tools-workbench\site.json`
+
+```json
+{ "ip": "x.x.x.x" }
+```
+
+**登录**
+
+- 点工作台 **登录**：插件会在 `Program Files`、`Program Files (x86)`、`%LOCALAPPDATA%` 下自动查找 Chrome/Edge，打开受控窗口，钉钉扫码后自动保存登录态；
+- 登录过期：点 **重新登录**，或 **同步 Chrome 登录态**（从你日常 Chrome 的登录态导入）；
+- 手动兜底：
+  - FB 工作台：在已登录的 Chrome 里按 `F12` → Console，执行 `localStorage.getItem('fb_auth_token')`，把值粘贴到工作台「我已有令牌」；
+  - 广告智投：优先用「登录」或「同步 Chrome 登录态」，因为钉钉登录主要依赖 Cookie；只有在控制台能拿到 `sessionStorage.getItem('token')` 时才手动粘贴。
+
+### 8.7 Windows 常见问题
+
+| 现象 | 解决 |
+| --- | --- |
+| `npm`/`pnpm` 提示“禁止运行脚本” | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`，重开终端 |
+| 安装完 `node`/`pnpm` 仍找不到 | 关闭并重新打开 PowerShell（PATH 需要新终端才生效） |
+| `npx` 卡在下载 | 检查网络/代理；或先 `npm config set registry https://registry.npmmirror.com` |
+| 防火墙弹窗 | 选择“允许专用网络”，DSH 仍只监听本机 |
+| 中文路径/空格路径导致工具报错 | 尽量把项目和插件仓库放在纯英文路径，如 `C:\dev\...` |
+| 登录窗口打不开 | 确认 `winget install Google.Chrome` 完成；或改用「同步 Chrome 登录态」/手动令牌 |
+| agent 用了 Bash 语法 | 明确要求“用 PowerShell 语法”，或让它先 `$PSVersionTable` 确认环境 |
+| 每条命令都不保留 `cd` | Windows 没有持久 PTY，每条命令都是新 shell；让 agent 用工具的 `workdir` 参数，不要依赖上一条 `cd` |
+| 删除/写入越界 | Windows 沙箱是**部分限制**（主要限制写入，不限制读取和网络）；不要把 DSH 沙箱当作安全隔离 |
+| WSL 里公司插件登录失败 | WSL 看不到 Windows Chrome；改用原生 Windows 版 DSH |
+
+### 8.8 Windows 速查
+
+```powershell
+# 安装依赖
+winget install OpenJS.NodeJS.LTS; npm install -g pnpm
+winget install Git.Git; winget install Google.Chrome
+
+# 启动
+cd $env:USERPROFILE\my-project
+npx @deepseek-ai/dsh@latest web
+
+# 数据目录
+$env:USERPROFILE\.dsh
+
+# 克隆插件
+git clone https://github.com/shenxianlaodie/dsh-plugins.git $env:USERPROFILE\dsh-plugins
+
+# 安装插件（在 DSH 对话框里让 agent 执行）
+# plugin_manager action=install_bundle target=C:\Users\你\dsh-plugins\packages\ad-tools-workbench
+```
 
 ---
 

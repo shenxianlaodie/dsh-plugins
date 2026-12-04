@@ -34,7 +34,7 @@ DSH Web UI (127.0.0.1:3080)
 
 1. DSH Web（`dsh web`），profile 中启用了插件管理（默认 `web` profile 自带）。
 2. Node 22+/24，`pnpm` 在 DSH 进程 PATH 中（`install_bundle` 会调用它）。
-3. 本机安装 Chrome / Chromium（登录助手使用）。
+3. 本机安装 Chrome / Chromium（登录助手使用；Windows 下会自动在 `Program Files` / `%LOCALAPPDATA%` 查找）。
 
 安装：
 
@@ -60,7 +60,7 @@ plugin_manager action=install_bundle target=/path/to/dsh-plugins/packages/ad-too
 插件会自动按以下顺序找网络出口：
 
 1. 环境变量 `AD_TOOLS_UPSTREAM_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`（HTTP 代理）；
-2. Linux GNOME 的「手动代理」设置（如果浏览器就是通过本地代理访问系统，这里会自动复用同一代理，不需要额外配置）；
+2. 系统代理设置：Linux GNOME「手动代理」、Windows Internet Settings、macOS `scutil --proxy`（如果浏览器就是通过本地代理访问系统，这里会自动复用同一代理，不需要额外配置）；
 3. 直连：先做系统 DNS 解析；如果域名解析失败，再用本机配置的站点 IP 兜底。
 
 如果运行插件的机器无法解析站点域名，可任选一种方式提供站点 IP：

@@ -98,6 +98,44 @@ function readLocalSiteIp() {
 /** 读取本机系统代理（GNOME manual 代理），供同事在必须走公司代理时直接使用。 */
 let proxyCache = { at: 0, value: '' }
 
+function readWindowsProxy() {
+  try {
+    const reg = (key) => execFileSync('reg', [
+      'query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', key,
+    ], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    if (!/ProxyEnable\s+REG_DWORD\s+0x1/i.test(reg('ProxyEnable'))) return ''
+    const raw = reg('ProxyServer')
+    const matched = raw.match(/REG_SZ\s+(.+)/)
+    if (!matched) return ''
+    let value = matched[1].trim()
+    if (value.includes('=')) {
+      const map = {}
+      for (const part of value.split(';')) {
+        const [key, target] = part.split('=')
+        if (key && target) map[key.trim()] = target.trim()
+      }
+      value = map.https || map.http || ''
+    }
+    if (!value) return ''
+    return /^https?:\/\//i.test(value) ? value : `http://${value}`
+  } catch {
+    return ''
+  }
+}
+
+function readMacProxy() {
+  try {
+    const output = execFileSync('scutil', ['--proxy'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
+    const enabled = /(HTTPSEnable|HTTPEnable)\s*:\s*1/.test(output)
+    if (!enabled) return ''
+    const host = (output.match(/HTTPSProxy\s*:\s*(\S+)/) || output.match(/HTTPProxy\s*:\s*(\S+)/) || [])[1]
+    const port = (output.match(/HTTPSPort\s*:\s*(\d+)/) || output.match(/HTTPPort\s*:\s*(\d+)/) || [])[1]
+    return host && port ? `http://${host}:${port}` : ''
+  } catch {
+    return ''
+  }
+}
+
 function detectUpstreamProxy() {
   const envProxy = process.env.AD_TOOLS_UPSTREAM_PROXY ||
     process.env.HTTPS_PROXY || process.env.https_proxy ||
@@ -108,14 +146,20 @@ function detectUpstreamProxy() {
   if (now - proxyCache.at < 60_000) return proxyCache.value
   let value = ''
   try {
-    const read = (schema, key) => execFileSync('gsettings', ['get', schema, key], {
-      encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim().replace(/^'|'$/g, '')
-    if (read('org.gnome.system.proxy', 'mode') === 'manual') {
-      for (const schema of ['org.gnome.system.proxy.https', 'org.gnome.system.proxy.http']) {
-        const host = read(schema, 'host')
-        const port = read(schema, 'port')
-        if (host && port) { value = `http://${host}:${port}`; break }
+    if (process.platform === 'win32') {
+      value = readWindowsProxy()
+    } else if (process.platform === 'darwin') {
+      value = readMacProxy()
+    } else {
+      const read = (schema, key) => execFileSync('gsettings', ['get', schema, key], {
+        encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim().replace(/^'|'$/g, '')
+      if (read('org.gnome.system.proxy', 'mode') === 'manual') {
+        for (const schema of ['org.gnome.system.proxy.https', 'org.gnome.system.proxy.http']) {
+          const host = read(schema, 'host')
+          const port = read(schema, 'port')
+          if (host && port) { value = `http://${host}:${port}`; break }
+        }
       }
     }
   } catch {
@@ -695,7 +739,13 @@ const chromeCandidates = [
   '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium',
   '/usr/bin/chromium-browser',
-]
+  process.env.PROGRAMFILES ? path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+  process.env['PROGRAMFILES(X86)'] ? path.join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+  process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+  process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Microsoft', 'Edge', 'Application', 'msedge.exe') : '',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+].filter(Boolean)
 
 function pickChrome() {
   return chromeCandidates.find((candidate) => {
@@ -770,11 +820,18 @@ async function chromePageAuth(wsUrl) {
 /** 扫描本机 Chrome/Chromium 的 LevelDB，找该系统 token（日常浏览器里已登录时可直接同步）。 */
 function chromeStorageDirs() {
   const home = os.homedir()
+  const localAppData = process.env.LOCALAPPDATA || ''
   const roots = [
     path.join(home, '.config', 'google-chrome'),
     path.join(home, '.config', 'chromium'),
     path.join(home, '.config', 'microsoft-edge'),
     path.join(home, '.config', 'BraveSoftware', 'Brave-Browser'),
+    path.join(home, 'Library', 'Application Support', 'Google', 'Chrome'),
+    path.join(home, 'Library', 'Application Support', 'Microsoft Edge'),
+    ...(localAppData ? [
+      path.join(localAppData, 'Google', 'Chrome', 'User Data'),
+      path.join(localAppData, 'Microsoft', 'Edge', 'User Data'),
+    ] : []),
   ]
   const dirs = []
   for (const root of roots) {
@@ -826,11 +883,18 @@ async function readTokenFromChromeProfiles(verify) {
 
 function chromeProfileRoots() {
   const home = os.homedir()
+  const localAppData = process.env.LOCALAPPDATA || ''
   const roots = [
     path.join(home, '.config', 'google-chrome'),
     path.join(home, '.config', 'chromium'),
     path.join(home, '.config', 'microsoft-edge'),
     path.join(home, '.config', 'BraveSoftware', 'Brave-Browser'),
+    path.join(home, 'Library', 'Application Support', 'Google', 'Chrome'),
+    path.join(home, 'Library', 'Application Support', 'Microsoft Edge'),
+    ...(localAppData ? [
+      path.join(localAppData, 'Google', 'Chrome', 'User Data'),
+      path.join(localAppData, 'Microsoft', 'Edge', 'User Data'),
+    ] : []),
   ]
   const profiles = []
   for (const root of roots) {
@@ -873,7 +937,7 @@ async function readCookiesFromChromeProfiles(verify) {
         try {
           ip = await resolveSiteIp()
         } catch {
-          continue
+          if (process.platform === 'linux') continue
         }
       }
       const child = spawn(chrome, [
@@ -889,7 +953,7 @@ async function readCookiesFromChromeProfiles(verify) {
         '--no-default-browser-check',
         '--disable-background-networking',
         '--disable-features=Translate,MediaRouter',
-        ...(proxy ? [`--proxy-server=${proxy}`] : [`--host-resolver-rules=MAP ${SITE_HOST} ${ip}`]),
+        ...(proxy ? [`--proxy-server=${proxy}`] : (ip ? [`--host-resolver-rules=MAP ${SITE_HOST} ${ip}`] : [])),
         `${SITE_ORIGIN}/`,
       ], { stdio: ['ignore', 'ignore', 'ignore'], detached: false })
       try {
@@ -995,8 +1059,11 @@ function createLoginHelper(store) {
       try {
         ip = await resolveSiteIp()
       } catch (error) {
-        state.error = error && error.message ? error.message : String(error)
-        return { started: false, active: false, error: state.error }
+        // Windows/macOS 的 Chrome 可以自行使用系统 DNS / 系统代理；找不到 IP 时不阻止打开登录窗口
+        if (process.platform === 'linux') {
+          state.error = error && error.message ? error.message : String(error)
+          return { started: false, active: false, error: state.error }
+        }
       }
     }
     epoch += 1
@@ -1021,7 +1088,7 @@ function createLoginHelper(store) {
       '--disable-background-networking',
       '--disable-features=Translate,MediaRouter',
       '--window-size=620,880',
-      ...(proxy ? [`--proxy-server=${proxy}`] : [`--host-resolver-rules=MAP ${SITE_HOST} ${ip}`]),
+      ...(proxy ? [`--proxy-server=${proxy}`] : (ip ? [`--host-resolver-rules=MAP ${SITE_HOST} ${ip}`] : [])),
       `${SITE_ORIGIN}/`,
     ]
     let stderrTail = ''

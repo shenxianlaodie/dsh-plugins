@@ -36,7 +36,7 @@ DSH Web UI (127.0.0.1:3080)
 
 1. DSH Web（`dsh web`），profile 中启用了插件管理（默认 `web` profile 自带）。
 2. Node 22+/24，`pnpm` 在 DSH 进程 PATH 中（`install_bundle` 会调用它）。
-3. 本机安装 Chrome / Chromium（登录助手使用）。
+3. 本机安装 Chrome / Chromium（登录助手使用；Windows 下会自动在 `Program Files` / `%LOCALAPPDATA%` 查找；macOS 查找 `/Applications`）。
 
 安装：
 
