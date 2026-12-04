@@ -1,0 +1,3 @@
+- insert:
+    - id: fb-workbench
+      name: '@local/fb-workbench'

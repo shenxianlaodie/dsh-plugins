@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "FB Workbench",
+    "description": "Embeds the FB Auto Analytics advertising platform as a workbench panel and lets the agent call its API with a saved login token."
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: ad-tools-workbench
+      name: '@local/ad-tools-workbench'

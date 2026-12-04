@@ -1,0 +1,36 @@
+{
+  "name": "@local/ad-tools-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shenxianlaodie/dsh-plugins.git",
+    "directory": "packages/ad-tools-workbench"
+  },
+  "type": "module",
+  "description": "把「广告智投」广告监控与自动化系统内嵌为 DSH 工作台，并向 agent 提供受登录态保护的 API 工具与对话窗口。",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

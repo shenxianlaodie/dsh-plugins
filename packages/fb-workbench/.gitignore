@@ -1,0 +1,11 @@
+node_modules/
+*.log
+.DS_Store
+
+# 内部业务数据 / 逆向资料 / 截图，不随开源仓库发布
+exports/
+research/
+decisions/
+docs/
+test/
+SHARE.md

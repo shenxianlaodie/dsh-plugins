@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "FB 工作台",
+    "description": "把 FB Auto Analytics 广告发布与分析平台内嵌为工作台面板，并让 agent 通过令牌调用其 API。"
+  }
+}
