@@ -11,6 +11,12 @@
 | [fb-workbench](packages/fb-workbench) | FB Auto Analytics（广告发布与分析） | 工作台内嵌 + 钉钉登录 + token 工具 + 投放日报 |
 | [ad-tools-workbench](packages/ad-tools-workbench) | 广告智投（Facebook 广告监控与自动化） | 工作台内嵌 + 内置 agent 对话窗口 + 全量 API 工具 |
 
+## 新手教程
+
+第一次使用 DSH、不知道从哪里开始？看这里：
+
+- **[DSH 小白安装与使用教程](docs/dsh-getting-started.zh.md)**：从安装 Node、pnpm、启动 DSH，到配置模型、选择工作区、安装插件和两个公司插件的使用，一份文档全部讲清。
+
 ## 快速开始
 
 前置条件：
