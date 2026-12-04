@@ -62,7 +62,7 @@ plugin_manager action=install_bundle target=/path/to/dsh-plugins/packages/ad-too
 - 设置环境变量 `AD_TOOLS_SITE_IP`；
 - 或写入 `~/.dsh/state/ad-tools-workbench/site.json`：`{"ip": "x.x.x.x"}`。
 
-仓库代码中不写死任何站点地址。
+仓库代码中不写死任何站点地址；具体 IP 向系统管理员获取。
 
 ## Agent 工具
 
