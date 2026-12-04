@@ -6,7 +6,7 @@
  * 所有数据都来自 Host 端 /fb-workbench/api/* 控制接口。
  */
 window.__ModuleLoader__.load({
-  id: '@local/fb-workbench',
+  id: '@shenxianlaodie/fb-workbench',
   factory(require) {
     const React = require('react')
     const h = React.createElement

@@ -6,7 +6,7 @@
  * 所有数据都来自 Host 端 /ad-tools-workbench/api/* 控制接口。
  */
 window.__ModuleLoader__.load({
-  id: '@local/ad-tools-workbench',
+  id: '@shenxianlaodie/ad-tools-workbench',
   factory(require) {
     const React = require('react')
     const h = React.createElement
