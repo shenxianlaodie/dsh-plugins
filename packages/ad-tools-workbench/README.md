@@ -55,7 +55,13 @@ plugin_manager action=install_bundle target=/path/to/dsh-plugins/packages/ad-too
 4. 已在本机 Chrome 登录过时，点 **同步 Chrome 登录态**（或让 agent 调 `ad_sync_chrome`）可免扫码恢复。
 5. 顶部指令框或右侧会话窗口可直接给 agent 下指令；agent 用本插件工具执行并回复。
 
-### 站点 IP 兜底（可选）
+### 网络：系统代理与站点 IP
+
+插件会自动按以下顺序找网络出口：
+
+1. 环境变量 `AD_TOOLS_UPSTREAM_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY`（HTTP 代理）；
+2. Linux GNOME 的「手动代理」设置（如果浏览器就是通过本地代理访问系统，这里会自动复用同一代理，不需要额外配置）；
+3. 直连：先做系统 DNS 解析；如果域名解析失败，再用本机配置的站点 IP 兜底。
 
 如果运行插件的机器无法解析站点域名，可任选一种方式提供站点 IP：
 

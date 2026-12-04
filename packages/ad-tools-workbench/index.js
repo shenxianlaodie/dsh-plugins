@@ -12,7 +12,10 @@
  */
 import http from 'node:http'
 import https from 'node:https'
+import net from 'node:net'
+import tls from 'node:tls'
 import dns from 'node:dns/promises'
+import { execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -92,6 +95,79 @@ function readLocalSiteIp() {
   }
 }
 
+/** 读取本机系统代理（GNOME manual 代理），供同事在必须走公司代理时直接使用。 */
+let proxyCache = { at: 0, value: '' }
+
+function detectUpstreamProxy() {
+  const envProxy = process.env.AD_TOOLS_UPSTREAM_PROXY ||
+    process.env.HTTPS_PROXY || process.env.https_proxy ||
+    process.env.HTTP_PROXY || process.env.http_proxy ||
+    process.env.ALL_PROXY || process.env.all_proxy || ''
+  if (envProxy && /^https?:\/\//i.test(envProxy)) return envProxy
+  const now = Date.now()
+  if (now - proxyCache.at < 60_000) return proxyCache.value
+  let value = ''
+  try {
+    const read = (schema, key) => execFileSync('gsettings', ['get', schema, key], {
+      encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim().replace(/^'|'$/g, '')
+    if (read('org.gnome.system.proxy', 'mode') === 'manual') {
+      for (const schema of ['org.gnome.system.proxy.https', 'org.gnome.system.proxy.http']) {
+        const host = read(schema, 'host')
+        const port = read(schema, 'port')
+        if (host && port) { value = `http://${host}:${port}`; break }
+      }
+    }
+  } catch {
+    value = ''
+  }
+  proxyCache = { at: now, value }
+  return value
+}
+
+/** 通过 HTTP CONNECT 代理建立 TLS 连接的 agent（不依赖本地 DNS）。 */
+let tunnelAgentCache = { proxy: '', agent: null }
+
+class TunnelHttpsAgent extends https.Agent {
+  constructor(proxyUrl) {
+    super({ keepAlive: true, maxSockets: 12 })
+    this.proxy = new URL(proxyUrl)
+  }
+
+  createConnection(options, callback) {
+    const targetHost = options.host
+    const targetPort = options.port || 443
+    const proxy = this.proxy
+    const socket = net.connect(Number(proxy.port) || 80, proxy.hostname, () => {
+      socket.write(`CONNECT ${targetHost}:${targetPort} HTTP/1.1\r\nHost: ${targetHost}:${targetPort}\r\n\r\n`)
+    })
+    let buffer = ''
+    const onData = (chunk) => {
+      buffer += chunk.toString('latin1')
+      const end = buffer.indexOf('\r\n\r\n')
+      if (end < 0) return
+      socket.removeListener('data', onData)
+      const statusLine = buffer.slice(0, buffer.indexOf('\r\n'))
+      if (!/ 200 /.test(statusLine)) {
+        socket.destroy()
+        callback(new Error(`代理 CONNECT 失败：${statusLine}`))
+        return
+      }
+      const secure = tls.connect({ socket, servername: options.servername || targetHost }, () => callback(null, secure))
+      secure.on('error', (error) => callback(error))
+    }
+    socket.on('data', onData)
+    socket.on('error', (error) => callback(error))
+  }
+}
+
+function tunnelAgent(proxyUrl) {
+  if (tunnelAgentCache.proxy === proxyUrl && tunnelAgentCache.agent) return tunnelAgentCache.agent
+  const agent = new TunnelHttpsAgent(proxyUrl)
+  tunnelAgentCache = { proxy: proxyUrl, agent }
+  return agent
+}
+
 async function resolveSiteIp() {
   const cached = hostCache.get(SITE_HOST)
   if (cached && Date.now() - cached.at < HOST_CACHE_MS) return cached.ip
@@ -134,8 +210,31 @@ function authHeaders(record) {
 }
 
 /** 直接请求站点（自动处理 DNS 回退与 SNI），返回 IncomingMessage。 */
+function makeSiteRequest({ pathname, headers, method, body, isStream, payload, timeoutMs, host, agent }) {
+  return new Promise((resolve, reject) => {
+    const req = https.request({
+      host,
+      port: 443,
+      servername: SITE_HOST,
+      agent,
+      path: pathname,
+      method,
+      headers,
+      timeout: timeoutMs,
+    }, resolve)
+    req.on('error', reject)
+    req.on('timeout', () => req.destroy(new Error('上游请求超时')))
+    if (isStream) {
+      body.on('error', (error) => req.destroy(error))
+      body.pipe(req)
+    } else {
+      req.end(payload)
+    }
+  })
+}
+
+/** 直接请求站点：优先走系统代理（若存在），否则用 DNS / 本机配置 IP 直连。 */
 async function siteRequest(pathname, options = {}) {
-  const ip = await resolveSiteIp()
   const headers = {
     host: SITE_HOST,
     accept: 'application/json, text/plain, */*',
@@ -144,53 +243,34 @@ async function siteRequest(pathname, options = {}) {
     host: SITE_HOST,
   }
   const body = options.body
-  if (body !== undefined) {
-    const isStream = body && typeof body.pipe === 'function'
-    const payload = isStream ? null : (typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body))
-    if (!isStream) {
-      if (!headers['content-type']) headers['content-type'] = 'application/json'
-      headers['content-length'] = Buffer.byteLength(payload)
-    }
-    return new Promise((resolve, reject) => {
-      const req = https.request({
-        host: ip,
-        port: 443,
-        servername: SITE_HOST,
-        path: pathname,
-        method: options.method || 'GET',
-        headers,
-        timeout: options.timeoutMs ?? FETCH_TIMEOUT_MS,
-      }, resolve)
-      req.on('error', reject)
-      req.on('timeout', () => req.destroy(new Error('上游请求超时')))
-      if (options.signal) {
-        options.signal.addEventListener('abort', () => req.destroy(new Error('aborted')), { once: true })
-      }
-      if (isStream) {
-        body.on('error', (error) => req.destroy(error))
-        body.pipe(req)
-      } else {
-        req.end(payload)
-      }
-    })
+  const isStream = body && typeof body.pipe === 'function'
+  const payload = isStream ? null : (body === undefined ? undefined : (typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body)))
+  if (!isStream && payload !== undefined) {
+    if (!headers['content-type']) headers['content-type'] = 'application/json'
+    headers['content-length'] = Buffer.byteLength(payload)
   }
-  return new Promise((resolve, reject) => {
-    const req = https.request({
-      host: ip,
-      port: 443,
-      servername: SITE_HOST,
-      path: pathname,
-      method: options.method || 'GET',
-      headers,
-      timeout: options.timeoutMs ?? FETCH_TIMEOUT_MS,
-    }, resolve)
-    req.on('error', reject)
-    req.on('timeout', () => req.destroy(new Error('上游请求超时')))
-    if (options.signal) {
-      options.signal.addEventListener('abort', () => req.destroy(new Error('aborted')), { once: true })
+  const common = {
+    pathname,
+    headers,
+    method: options.method || 'GET',
+    body,
+    isStream,
+    payload,
+    timeoutMs: options.timeoutMs ?? FETCH_TIMEOUT_MS,
+  }
+  const proxy = detectUpstreamProxy()
+  if (proxy) {
+    try {
+      return await makeSiteRequest({ ...common, host: SITE_HOST, agent: tunnelAgent(proxy) })
+    } catch (error) {
+      // 代理失败且本机配置了兜底 IP 时，改直连重试（仅对无请求体的请求安全）
+      if (!readLocalSiteIp() || isStream) throw error
+      const ip = await resolveSiteIp()
+      return makeSiteRequest({ ...common, host: ip, agent: undefined })
     }
-    req.end()
-  })
+  }
+  const ip = await resolveSiteIp()
+  return makeSiteRequest({ ...common, host: ip, agent: undefined })
 }
 
 async function readAll(stream) {
@@ -787,11 +867,14 @@ async function readCookiesFromChromeProfiles(verify) {
       } catch { /* 可选 */ }
       const localState = path.join(path.dirname(profile), 'Local State')
       try { fs.copyFileSync(localState, path.join(tempRoot, 'Local State')) } catch { /* 可选 */ }
-      let ip
-      try {
-        ip = await resolveSiteIp()
-      } catch {
-        continue
+      const proxy = detectUpstreamProxy()
+      let ip = ''
+      if (!proxy) {
+        try {
+          ip = await resolveSiteIp()
+        } catch {
+          continue
+        }
       }
       const child = spawn(chrome, [
         '--headless=new',
@@ -806,7 +889,7 @@ async function readCookiesFromChromeProfiles(verify) {
         '--no-default-browser-check',
         '--disable-background-networking',
         '--disable-features=Translate,MediaRouter',
-        `--host-resolver-rules=MAP ${SITE_HOST} ${ip}`,
+        ...(proxy ? [`--proxy-server=${proxy}`] : [`--host-resolver-rules=MAP ${SITE_HOST} ${ip}`]),
         `${SITE_ORIGIN}/`,
       ], { stdio: ['ignore', 'ignore', 'ignore'], detached: false })
       try {
@@ -906,12 +989,15 @@ function createLoginHelper(store) {
       state.error = '没有找到 Chrome/Chromium，无法打开登录窗口'
       return { started: false, active: false, error: state.error }
     }
-    let ip
-    try {
-      ip = await resolveSiteIp()
-    } catch (error) {
-      state.error = error && error.message ? error.message : String(error)
-      return { started: false, active: false, error: state.error }
+    const proxy = detectUpstreamProxy()
+    let ip = ''
+    if (!proxy) {
+      try {
+        ip = await resolveSiteIp()
+      } catch (error) {
+        state.error = error && error.message ? error.message : String(error)
+        return { started: false, active: false, error: state.error }
+      }
     }
     epoch += 1
     const currentEpoch = epoch
@@ -935,7 +1021,7 @@ function createLoginHelper(store) {
       '--disable-background-networking',
       '--disable-features=Translate,MediaRouter',
       '--window-size=620,880',
-      `--host-resolver-rules=MAP ${SITE_HOST} ${ip}`,
+      ...(proxy ? [`--proxy-server=${proxy}`] : [`--host-resolver-rules=MAP ${SITE_HOST} ${ip}`]),
       `${SITE_ORIGIN}/`,
     ]
     let stderrTail = ''
@@ -1117,6 +1203,7 @@ const statusTool = (store, proxyState, login) => ({
       appUrl: proxyState.port ? `http://127.0.0.1:${proxyState.port}/` : '',
       proxyError: proxyState.error || '',
       siteUrl: SITE_ORIGIN,
+      network: { upstreamProxy: detectUpstreamProxy() || null, siteIp: readLocalSiteIp() || null },
       login: { active: login.state.active, step: login.state.step, error: login.state.error, startedAt: login.state.startedAt },
     }
   },
@@ -1566,6 +1653,10 @@ export function apply(ctx) {
             proxyStartedAt: proxyState.startedAt || 0,
             proxyError: proxyState.error || null,
             siteUrl: SITE_ORIGIN,
+            network: {
+              upstreamProxy: detectUpstreamProxy() || null,
+              siteIp: readLocalSiteIp() || null,
+            },
             login: {
               active: login.state.active,
               step: login.state.step || '',

@@ -64,7 +64,8 @@ dsh-plugins/
 - **安装报 `spawn pnpm ENOENT`**：DSH 进程的 `PATH` 里没有 pnpm。安装 pnpm（或在 DSH 启动环境里加上 pnpm 的 bin 目录）后重启 DSH，再执行 `install_bundle`。
 - **工作台白屏 / 提示无法解析域名**：插件代码中不写死站点 IP。
   - 正常情况下，公司网络能解析对应系统域名即可，无需额外配置；
-  - 广告智投如果 DNS 解析失败（NXDOMAIN），设置环境变量 `AD_TOOLS_SITE_IP=<站点 IP>`，或写入 `~/.dsh/state/ad-tools-workbench/site.json`：`{"ip":"<站点 IP>"}`（IP 向系统管理员获取）；
+  - 如果浏览器是通过本机代理（如 Hiddify）打开系统的，插件会自动复用系统代理（或环境变量 `HTTPS_PROXY` / `AD_TOOLS_UPSTREAM_PROXY`），通常不需要额外配置；
+  - 广告智投如果仍然解析失败（NXDOMAIN），设置环境变量 `AD_TOOLS_SITE_IP=<站点 IP>`，或写入 `~/.dsh/state/ad-tools-workbench/site.json`：`{"ip":"<站点 IP>"}`（IP 向系统管理员获取）；
   - FB 工作台直接使用系统域名，不需要 IP 配置。
 - **登录窗口一直等待**：登录需要公司钉钉账号 + 本机 Chrome；账号没有对应系统权限时，登录后会被系统拒绝。登录态过期后在工作台点「重新登录 / 同步 Chrome 登录态」。
 - **更新代码后页面没变化**：在插件管理里对相应插件「禁用 → 启用」一次，必要时刷新 DSH 页面。
